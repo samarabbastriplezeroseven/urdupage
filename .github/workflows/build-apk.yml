@@ -1,0 +1,79 @@
+name: Build Android APK & Verify with REA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Flutter 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run unit and widget tests
+        run: flutter test
+
+      - name: Build universal release APK
+        run: flutter build apk --release
+
+      - name: Build split-per-abi release APKs
+        run: flutter build apk --release --split-per-abi
+
+      - name: Collect release artifacts
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/UrduPage-v1.0.0-universal.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/UrduPage-v1.0.0-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/UrduPage-v1.0.0-armeabi-v7a.apk
+          ls -lh dist/
+
+      - name: Set up Node 24 & REA (morluto/rea)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify built APK with morluto/rea
+        run: |
+          npm install -g rea-agents@7.0.0
+          rea identify-flutter-build dist/UrduPage-v1.0.0-universal.apk --json > dist/rea-apk-verification.json
+          rea inspect-artifact dist/UrduPage-v1.0.0-universal.apk --json > dist/rea-artifact-verification.json
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: urdupage-release-apks
+          path: dist/*
+
+      - name: Publish GitHub Release v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: UrduPage v1.0.0
+          generate_release_notes: true
+          files: dist/*
