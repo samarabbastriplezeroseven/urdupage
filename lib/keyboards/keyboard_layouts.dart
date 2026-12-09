@@ -1,8 +1,11 @@
-/// Supported built-in keyboard layouts.
+/// Supported built-in keyboard layouts (covering all 5 InPage PC languages).
 enum KeyboardLayoutKind {
-  phonetic('phonetic', 'Phonetic', 'فونیٹک'),
-  aftab('aftab', 'Aftab', 'آفتاب'),
+  phonetic('phonetic', 'Urdu Phonetic', 'فونیٹک'),
+  aftab('aftab', 'Urdu Aftab', 'آفتاب'),
+  monotype('monotype', 'Urdu Monotype', 'مونوٹائپ'),
   arabic('arabic', 'Arabic', 'عربی'),
+  pashto('pashto', 'Pashto', 'پشتو'),
+  sindhi('sindhi', 'Sindhi', 'سنڌي'),
   english('english', 'English', 'ENG');
 
   const KeyboardLayoutKind(this.id, this.englishLabel, this.nativeLabel);
@@ -63,8 +66,14 @@ class KeyboardLayouts {
         return layer == KeyboardLayer.shift ? _phoneticShift : _phoneticNormal;
       case KeyboardLayoutKind.aftab:
         return layer == KeyboardLayer.shift ? _aftabShift : _aftabNormal;
+      case KeyboardLayoutKind.monotype:
+        return layer == KeyboardLayer.shift ? _monotypeShift : _monotypeNormal;
       case KeyboardLayoutKind.arabic:
         return layer == KeyboardLayer.shift ? _arabicShift : _arabicNormal;
+      case KeyboardLayoutKind.pashto:
+        return layer == KeyboardLayer.shift ? _pashtoShift : _pashtoNormal;
+      case KeyboardLayoutKind.sindhi:
+        return layer == KeyboardLayer.shift ? _sindhiShift : _sindhiNormal;
       case KeyboardLayoutKind.english:
         return layer == KeyboardLayer.shift ? _englishShift : _englishNormal;
     }
@@ -76,8 +85,14 @@ class KeyboardLayouts {
         return 'فونیٹک اردو';
       case KeyboardLayoutKind.aftab:
         return 'آفتاب اردو';
+      case KeyboardLayoutKind.monotype:
+        return 'مونوٹائپ اردو';
       case KeyboardLayoutKind.arabic:
         return 'العربية';
+      case KeyboardLayoutKind.pashto:
+        return 'پښتو';
+      case KeyboardLayoutKind.sindhi:
+        return 'سنڌي';
       case KeyboardLayoutKind.english:
         return 'English';
     }
@@ -102,7 +117,7 @@ class KeyboardLayouts {
         KeySpec.action(KeyAction.enter, '↵', flex: 1.5),
       ];
 
-  // 1. URDU PHONETIC (Traditional InPage Phonetic alignment)
+  // 1. URDU PHONETIC
   static final List<List<KeySpec>> _phoneticNormal = [
     _chars(['ق', 'و', 'ع', 'ر', 'ت', 'ے', 'ء', 'ی', 'ہ', 'پ']),
     _chars(['ا', 'س', 'د', 'ف', 'گ', 'ح', 'ج', 'ک', 'ل']),
@@ -125,7 +140,7 @@ class KeyboardLayouts {
     _bottomRow(KeyboardLayoutKind.phonetic),
   ];
 
-  // 2. URDU AFTAB (Classic Aftab layout)
+  // 2. URDU AFTAB
   static final List<List<KeySpec>> _aftabNormal = [
     _chars(['ج', 'و', 'چ', 'ق', 'ط', 'پ', 'ف', 'ش', 'ث', 'ظ']),
     _chars(['ن', 'ا', 'ی', 'ر', 'ت', 'ک', 'م', 'س', 'د']),
@@ -148,7 +163,30 @@ class KeyboardLayouts {
     _bottomRow(KeyboardLayoutKind.aftab),
   ];
 
-  // 3. ARABIC (Standard 101/Arabic keyboard)
+  // 3. URDU MONOTYPE (InPage PC Classic)
+  static final List<List<KeySpec>> _monotypeNormal = [
+    _chars(['ع', 'ط', 'ث', 'ص', 'س', 'ر', 'د', 'ج', 'ت', 'ب']),
+    _chars(['ا', 'و', 'ھ', 'ن', 'م', 'ل', 'ک', 'ق', 'ف']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇧', flex: 1.35),
+      ..._chars(['ے', 'ی', 'ہ', 'ز', 'ح', 'ش', 'پ']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.35),
+    ],
+    _bottomRow(KeyboardLayoutKind.monotype),
+  ];
+
+  static final List<List<KeySpec>> _monotypeShift = [
+    _chars(['غ', 'ظ', 'ژ', 'ض', 'چ', 'ڑ', 'ڈ', 'خ', 'ٹ', 'آ']),
+    _chars(['ء', 'ؤ', 'ئ', 'ں', 'گ', 'ذ', 'ۃ', 'خ', 'ْ']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇩', flex: 1.35),
+      ..._chars(['ٰ', 'ّ', 'ُ', 'ِ', 'َ', '؟', '؎']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.35),
+    ],
+    _bottomRow(KeyboardLayoutKind.monotype),
+  ];
+
+  // 4. ARABIC
   static final List<List<KeySpec>> _arabicNormal = [
     _chars(['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج']),
     _chars(['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط']),
@@ -171,7 +209,53 @@ class KeyboardLayouts {
     _bottomRow(KeyboardLayoutKind.arabic),
   ];
 
-  // 4. ENGLISH QWERTY
+  // 5. PASHTO (پښتو)
+  static final List<List<KeySpec>> _pashtoNormal = [
+    _chars(['ق', 'و', 'ع', 'ر', 'ت', 'ی', 'ې', 'ۍ', 'ه', 'پ']),
+    _chars(['ا', 'س', 'د', 'ف', 'ګ', 'ح', 'ج', 'ک', 'ل', 'ځ']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇧', flex: 1.3),
+      ..._chars(['ز', 'ش', 'چ', 'څ', 'ب', 'ن', 'م', 'ښ', 'ږ']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.3),
+    ],
+    _bottomRow(KeyboardLayoutKind.pashto),
+  ];
+
+  static final List<List<KeySpec>> _pashtoShift = [
+    _chars(['ْ', 'ټ', 'ډ', 'ړ', 'ڼ', 'ّ', 'ئ', 'آ', 'أ', 'ؤ']),
+    _chars(['ض', 'ص', 'ذ', 'ژ', 'غ', 'خ', 'ث', 'ظ', 'ط', 'ع']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇩', flex: 1.3),
+      ..._chars(['َ', 'ِ', 'ُ', 'ء', 'ٔ', '؟', '؛', '(', ')']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.3),
+    ],
+    _bottomRow(KeyboardLayoutKind.pashto),
+  ];
+
+  // 6. SINDHI (سنڌي)
+  static final List<List<KeySpec>> _sindhiNormal = [
+    _chars(['ق', 'و', 'ع', 'ر', 'ت', 'ي', '۽', 'ء', 'ه', 'پ']),
+    _chars(['ا', 'س', 'د', 'ف', 'گ', 'ح', 'ج', 'ک', 'ل', 'ڪ']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇧', flex: 1.3),
+      ..._chars(['ز', 'ش', 'چ', 'ط', 'ب', 'ن', 'م', 'ٻ', 'ڀ', 'ٽ']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.3),
+    ],
+    _bottomRow(KeyboardLayoutKind.sindhi),
+  ];
+
+  static final List<List<KeySpec>> _sindhiShift = [
+    _chars(['ٺ', 'ڦ', 'ڃ', 'ڄ', 'ڇ', 'ڌ', 'ڍ', 'ڏ', 'ڊ', 'ڙ']),
+    _chars(['ڳ', 'ڱ', 'ڻ', 'ڄ', 'غ', 'خ', 'ض', 'ص', 'ث', 'ظ']),
+    [
+      const KeySpec.action(KeyAction.shift, '⇩', flex: 1.3),
+      ..._chars(['آ', 'ؤ', 'ئ', 'ذ', 'ژ', 'َ', 'ِ', 'ُ', '؟']),
+      const KeySpec.action(KeyAction.backspace, '⌫', flex: 1.3),
+    ],
+    _bottomRow(KeyboardLayoutKind.sindhi),
+  ];
+
+  // 7. ENGLISH QWERTY
   static final List<List<KeySpec>> _englishNormal = [
     _chars(['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p']),
     _chars(['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l']),

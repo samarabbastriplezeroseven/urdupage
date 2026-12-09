@@ -11,6 +11,7 @@ import '../models/rich_document.dart';
 import '../services/export_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
+import 'page_setup_sheet.dart';
 import 'pdf_preview_screen.dart';
 import 'quran_picker_sheet.dart';
 
@@ -27,10 +28,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   late UrduDocument _doc;
   late RichUrduTextController _controller;
   final FocusNode _focusNode = FocusNode();
+  final TextEditingController _findCtrl = TextEditingController();
+  final TextEditingController _replaceCtrl = TextEditingController();
 
   late KeyboardLayoutKind _keyboardLayout;
   bool _useBuiltInKeyboard = true;
   bool _keyboardVisible = true;
+  bool _showFindReplace = false;
+  double _zoomFactor = 1.0;
   bool _saving = false;
   bool _hasUnsavedChanges = false;
   Timer? _autoSaveTimer;
@@ -50,6 +55,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       defaultFontSize: _doc.defaultFontSize,
       defaultColor: _doc.paperTheme.foreground,
       defaultLineHeight: _doc.lineHeight,
+      defaultLetterSpacing: _doc.letterSpacing,
     )..addListener(_onControllerChanged);
   }
 
@@ -58,6 +64,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     _autoSaveTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
+    _findCtrl.dispose();
+    _replaceCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -87,8 +95,29 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     _doc = _buildUpdatedDoc();
     if (mounted) setState(() => _saving = true);
     await ref.read(documentRepositoryProvider).saveDocument(_doc);
+    // Keep an automatic .B01 InPage backup copy on disk.
+    try {
+      await ExportService.saveLocalB01Backup(_doc);
+    } catch (_) {}
     _hasUnsavedChanges = false;
     if (mounted) setState(() => _saving = false);
+  }
+
+  Future<void> _restoreB01Backup() async {
+    final restored = await ExportService.loadLocalB01Backup(_buildUpdatedDoc());
+    if (!mounted) return;
+    if (restored == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No .B01 backup found for this document yet.')),
+      );
+      return;
+    }
+    _controller.text = restored.plainText;
+    _doc = restored;
+    _scheduleSave();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Restored text from local .B01 backup.')),
+    );
   }
 
   Future<void> _renameTitle() async {
@@ -136,6 +165,126 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
+  }
+
+  Future<void> _openPageSetup() async {
+    final updated = await showModalBottomSheet<UrduDocument>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => PageSetupSheet(document: _buildUpdatedDoc()),
+    );
+    if (updated != null) {
+      setState(() => _doc = updated);
+      _scheduleSave();
+    }
+  }
+
+  Future<void> _showSpacingSheet() async {
+    var lineH = _doc.lineHeight;
+    var charSp = _doc.letterSpacing;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Line & Character Spacing',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                Text('Line Height: ${lineH.toStringAsFixed(2)}x'),
+                Slider(
+                  value: lineH.clamp(1.2, 3.2),
+                  min: 1.2,
+                  max: 3.2,
+                  divisions: 20,
+                  onChanged: (v) {
+                    setLocal(() => lineH = v);
+                    setState(() => _doc = _doc.copyWith(lineHeight: v));
+                    _controller.updateDefaults(lineHeight: v);
+                    _scheduleSave();
+                  },
+                ),
+                Text('Character Spacing: ${charSp.toStringAsFixed(1)} pt'),
+                Slider(
+                  value: charSp.clamp(-1.0, 6.0),
+                  min: -1.0,
+                  max: 6.0,
+                  divisions: 14,
+                  onChanged: (v) {
+                    setLocal(() => charSp = v);
+                    setState(() => _doc = _doc.copyWith(letterSpacing: v));
+                    _controller.updateDefaults(letterSpacing: v);
+                    _scheduleSave();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _findNext() {
+    final q = _findCtrl.text;
+    if (q.isEmpty) return;
+    final text = _controller.text;
+    final startFrom = _controller.selection.isValid ? _controller.selection.end : 0;
+    var idx = text.indexOf(q, startFrom.clamp(0, text.length));
+    if (idx == -1 && startFrom > 0) {
+      idx = text.indexOf(q);
+    }
+    if (idx != -1) {
+      _controller.selection = TextSelection(baseOffset: idx, extentOffset: idx + q.length);
+      _focusNode.requestFocus();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$q" not found')),
+      );
+    }
+  }
+
+  void _replaceCurrent() {
+    final q = _findCtrl.text;
+    if (q.isEmpty) return;
+    final sel = _controller.selection;
+    if (sel.isValid &&
+        !sel.isCollapsed &&
+        _controller.text.substring(sel.start, sel.end) == q) {
+      _controller.insertTextAtCursor(_replaceCtrl.text);
+    }
+    _findNext();
+  }
+
+  void _replaceAll() {
+    final q = _findCtrl.text;
+    if (q.isEmpty) return;
+    final text = _controller.text;
+    if (!text.contains(q)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$q" not found')),
+      );
+      return;
+    }
+    var count = 0;
+    var idx = 0;
+    while ((idx = _controller.text.indexOf(q, idx)) != -1) {
+      _controller.selection = TextSelection(baseOffset: idx, extentOffset: idx + q.length);
+      _controller.insertTextAtCursor(_replaceCtrl.text);
+      idx += _replaceCtrl.text.length;
+      count++;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Replaced $count occurrence(s)')),
+    );
   }
 
   Future<void> _openQuranPicker() async {
@@ -325,6 +474,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final activeFont = active.fontFamily ?? _doc.defaultFontFamily;
     final activeSize = active.fontSize ?? _doc.defaultFontSize;
 
+    final matchCount = _findCtrl.text.isEmpty
+        ? 0
+        : _findCtrl.text.allMatches(_controller.text).length;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -387,6 +540,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 await _saveNow();
                 if (!context.mounted) return;
                 switch (action) {
+                  case 'inp':
+                    await ExportService.shareAsInp(currentDoc);
+                  case 'inp_b01':
+                    await ExportService.shareAsInpAndB01(currentDoc);
+                  case 'restore_b01':
+                    await _restoreB01Backup();
                   case 'pdf':
                     await Navigator.of(context).push(
                       MaterialPageRoute(
@@ -399,16 +558,31 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     await ExportService.shareAsTxt(currentDoc);
                   case 'share_html':
                     await ExportService.shareAsHtml(currentDoc);
+                  case 'page_setup':
+                    await _openPageSetup();
+                  case 'find':
+                    setState(() => _showFindReplace = !_showFindReplace);
+                  case 'sig_block':
+                    _controller.insertTextAtCursor(
+                      '\n${DocumentTemplates.stampPaperSignatureBlock}',
+                    );
                   case 'paper':
                     await _showPaperPicker();
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'inp', child: Text('Export .inp (InPage PC)')),
+                PopupMenuItem(value: 'inp_b01', child: Text('Export .inp + .B01 Backup')),
+                PopupMenuItem(value: 'restore_b01', child: Text('Restore Local .B01 Backup')),
+                PopupMenuDivider(),
                 PopupMenuItem(value: 'pdf', child: Text('PDF Preview & Print')),
                 PopupMenuItem(value: 'share_pdf', child: Text('Share PDF')),
                 PopupMenuItem(value: 'share_txt', child: Text('Share TXT')),
                 PopupMenuItem(value: 'share_html', child: Text('Share HTML')),
                 PopupMenuDivider(),
+                PopupMenuItem(value: 'page_setup', child: Text('Page Setup (Legal / Margins / Border)')),
+                PopupMenuItem(value: 'find', child: Text('Find & Replace')),
+                PopupMenuItem(value: 'sig_block', child: Text('Insert Witness Signature Block')),
                 PopupMenuItem(value: 'paper', child: Text('Paper Background')),
               ],
             ),
@@ -416,7 +590,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ),
         body: Column(
           children: [
-            // Formatting toolbar
+            // PC-inspired formatting ribbon
             Container(
               color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -424,7 +598,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    // Font dropdown
                     DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
                         value: activeFont,
@@ -455,7 +628,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         },
                       ),
                     ),
-                    const VerticalDivider(width: 12),
+                    const VerticalDivider(width: 10),
                     IconButton(
                       tooltip: 'Decrease Font Size',
                       icon: const Icon(Icons.remove_circle_outline, size: 20),
@@ -540,6 +713,46 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         _scheduleSave();
                       },
                     ),
+                    IconButton(
+                      tooltip: 'Line & Character Spacing',
+                      icon: const Icon(Icons.format_line_spacing, size: 20),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _showSpacingSheet,
+                    ),
+                    IconButton(
+                      tooltip: 'Page Setup (${_doc.pageSize.id.toUpperCase()})',
+                      icon: const Icon(Icons.auto_stories_outlined, size: 20),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _openPageSetup,
+                    ),
+                    IconButton(
+                      tooltip: 'Find & Replace',
+                      icon: Icon(
+                        Icons.find_replace,
+                        size: 20,
+                        color: _showFindReplace ? AppPalette.emerald : null,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => _showFindReplace = !_showFindReplace),
+                    ),
+                    PopupMenuButton<double>(
+                      tooltip: 'Zoom (${(_zoomFactor * 100).round()}%)',
+                      initialValue: _zoomFactor,
+                      onSelected: (z) => setState(() => _zoomFactor = z),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 0.75, child: Text('Zoom 75%')),
+                        PopupMenuItem(value: 1.0, child: Text('Zoom 100%')),
+                        PopupMenuItem(value: 1.25, child: Text('Zoom 125%')),
+                        PopupMenuItem(value: 1.5, child: Text('Zoom 150%')),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                        child: Text(
+                          '${(_zoomFactor * 100).round()}%',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
                     TextButton(
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -563,7 +776,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     ),
                     IconButton(
                       tooltip: _useBuiltInKeyboard
-                          ? 'Built-in Keyboard Active (Tap to switch to Android Keyboard)'
+                          ? 'Built-in Keyboard Active (Tap for Android Keyboard)'
                           : 'System Keyboard Active (Tap for Built-in Urdu Keyboard)',
                       icon: Icon(
                         _useBuiltInKeyboard ? Icons.keyboard : Icons.keyboard_alt_outlined,
@@ -577,6 +790,73 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 ),
               ),
             ),
+
+            if (_showFindReplace)
+              Container(
+                color: AppPalette.emeraldSoft.withValues(alpha: 0.45),
+                padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _findCtrl,
+                            onChanged: (_) => setState(() {}),
+                            textDirection: _doc.isRtl ? TextDirection.rtl : TextDirection.ltr,
+                            decoration: InputDecoration(
+                              hintText: 'Find...',
+                              suffixText: _findCtrl.text.isEmpty ? null : '$matchCount',
+                              isDense: true,
+                              filled: true,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: _replaceCtrl,
+                            textDirection: _doc.isRtl ? TextDirection.rtl : TextDirection.ltr,
+                            decoration: const InputDecoration(
+                              hintText: 'Replace with...',
+                              isDense: true,
+                              filled: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close Find & Replace',
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => setState(() => _showFindReplace = false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(onPressed: _findNext, child: const Text('Find Next')),
+                        TextButton(onPressed: _replaceCurrent, child: const Text('Replace')),
+                        TextButton(onPressed: _replaceAll, child: const Text('Replace All')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+            if (_doc.marginTopMm >= 60)
+              Container(
+                width: double.infinity,
+                color: AppPalette.goldSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Text(
+                  'Stamp Paper Mode (${_doc.pageSize.id.toUpperCase()}) • ${(_doc.marginTopMm / 25.4).toStringAsFixed(1)}″ top space reserved in PDF/Print',
+                  style: const TextStyle(fontSize: 11.5, color: AppPalette.inkDark),
+                ),
+              ),
 
             if (voice.isListening)
               Container(
@@ -623,15 +903,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   textAlignVertical: TextAlignVertical.top,
                   style: TextStyle(
                     fontFamily: _doc.defaultFontFamily,
-                    fontSize: _doc.defaultFontSize,
+                    fontSize: _doc.defaultFontSize * _zoomFactor,
                     height: _doc.lineHeight,
+                    letterSpacing: _doc.letterSpacing == 0 ? null : _doc.letterSpacing,
                     color: _doc.paperTheme.foreground,
                   ),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
                     hintText: _doc.isRtl
-                        ? 'یہاں اردو یا عربی تحریر لکھیں...'
+                        ? 'یہاں اردو، عربی، پشتو یا سنڌي تحریر لکھیں...'
                         : 'Start typing here...',
                     hintTextDirection: _doc.isRtl ? TextDirection.rtl : TextDirection.ltr,
                     hintStyle: TextStyle(
@@ -659,7 +940,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               child: Row(
                 children: [
                   Text(
-                    '${currentDoc.wordCount} words • ${currentDoc.characterCount} chars',
+                    '${currentDoc.wordCount} words • ${currentDoc.characterCount} chars • ${_doc.pageSize.id.toUpperCase()}${_doc.columnCount == 2 ? ' (2-Col)' : ''}',
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   const Spacer(),
@@ -676,8 +957,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   else
                     Text(
                       _saving
-                          ? 'Saving...'
-                          : (_hasUnsavedChanges ? 'Edited' : 'Saved offline'),
+                          ? 'Saving + .B01...'
+                          : (_hasUnsavedChanges ? 'Edited' : 'Saved (.B01 backup)'),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
@@ -691,13 +972,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               UrduKeyboardWidget(
                 layout: _keyboardLayout,
                 onLayoutChanged: (next) {
-                  setState(() {
-                    _keyboardLayout = next;
-                    if (next == KeyboardLayoutKind.english && _doc.isRtl) {
-                      // Keep user's explicit RTL/LTR unless they toggle it,
-                      // allowing smooth English words inside Urdu sentences.
-                    }
-                  });
+                  setState(() => _keyboardLayout = next);
                 },
                 onInsertText: (ch) => _controller.insertTextAtCursor(ch),
                 onBackspace: _controller.backspaceAtCursor,

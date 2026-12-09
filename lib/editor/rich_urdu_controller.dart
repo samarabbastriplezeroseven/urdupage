@@ -25,6 +25,7 @@ class RichUrduTextController extends TextEditingController {
     this.defaultFontSize = 22.0,
     this.defaultColor = AppPalette.inkDark,
     this.defaultLineHeight = 2.25,
+    this.defaultLetterSpacing = 0.0,
   }) : _runs = TextStyleRun.normalize(initialRuns, (text ?? '').length) {
     _pushInitialSnapshot();
   }
@@ -33,6 +34,7 @@ class RichUrduTextController extends TextEditingController {
   double defaultFontSize;
   Color defaultColor;
   double defaultLineHeight;
+  double defaultLetterSpacing;
 
   List<TextStyleRun> _runs;
   TextStyleRun _activeStyle = const TextStyleRun(start: 0, end: 0);
@@ -377,11 +379,13 @@ class RichUrduTextController extends TextEditingController {
     double? fontSize,
     Color? color,
     double? lineHeight,
+    double? letterSpacing,
   }) {
     if (fontFamily != null) defaultFontFamily = fontFamily;
     if (fontSize != null) defaultFontSize = fontSize;
     if (color != null) defaultColor = color;
     if (lineHeight != null) defaultLineHeight = lineHeight;
+    if (letterSpacing != null) defaultLetterSpacing = letterSpacing;
     notifyListeners();
   }
 
@@ -396,6 +400,7 @@ class RichUrduTextController extends TextEditingController {
       fontSize: defaultFontSize,
       color: defaultColor,
       height: defaultLineHeight,
+      letterSpacing: defaultLetterSpacing == 0 ? null : defaultLetterSpacing,
     );
 
     if (text.isEmpty || _runs.isEmpty) {

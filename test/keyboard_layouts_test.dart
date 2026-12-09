@@ -3,7 +3,8 @@ import 'package:urdupage/keyboards/keyboard_layouts.dart';
 
 void main() {
   group('KeyboardLayouts', () {
-    test('provides normal, shift, and symbols layers for all 4 layouts', () {
+    test('provides normal, shift, and symbols layers for all 7 layouts', () {
+      expect(KeyboardLayoutKind.values.length, 7);
       for (final kind in KeyboardLayoutKind.values) {
         for (final layer in KeyboardLayer.values) {
           final rows = KeyboardLayouts.rowsFor(kind, layer);
@@ -29,6 +30,28 @@ void main() {
       ).expand((r) => r).map((k) => k.output).toSet();
 
       expect(shiftChars, containsAll(['ٹ', 'ڈ', 'ڑ', 'ں', 'آ', 'غ', 'خ', 'ﷺ']));
+    });
+
+    test('Pashto and Sindhi layouts include language-specific letters', () {
+      final pashto = {
+        ...KeyboardLayouts.rowsFor(KeyboardLayoutKind.pashto, KeyboardLayer.normal)
+            .expand((r) => r)
+            .map((k) => k.output),
+        ...KeyboardLayouts.rowsFor(KeyboardLayoutKind.pashto, KeyboardLayer.shift)
+            .expand((r) => r)
+            .map((k) => k.output),
+      };
+      expect(pashto, containsAll(['ټ', 'ځ', 'څ', 'ډ', 'ړ', 'ږ', 'ښ', 'ګ', 'ڼ', 'ې', 'ۍ']));
+
+      final sindhi = {
+        ...KeyboardLayouts.rowsFor(KeyboardLayoutKind.sindhi, KeyboardLayer.normal)
+            .expand((r) => r)
+            .map((k) => k.output),
+        ...KeyboardLayouts.rowsFor(KeyboardLayoutKind.sindhi, KeyboardLayer.shift)
+            .expand((r) => r)
+            .map((k) => k.output),
+      };
+      expect(sindhi, containsAll(['ٻ', 'ڀ', 'ٺ', 'ٽ', 'ڦ', 'ڃ', 'ڄ', 'ڇ', 'ڌ', 'ڍ', 'ڏ', 'ڊ', 'ڙ', 'ڳ', 'ڱ', 'ڻ']));
     });
   });
 }

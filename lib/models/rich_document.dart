@@ -2,6 +2,47 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
+/// Standard desktop-publishing page sizes matching InPage PC workflows.
+enum PageSizePreset {
+  a4('a4', 'A4 (210 × 297 mm)', 210.0, 297.0),
+  legal('legal', 'Legal / Stamp Paper (8.5 × 14 in)', 215.9, 355.6),
+  letter('letter', 'US Letter (8.5 × 11 in)', 215.9, 279.4),
+  a5('a5', 'A5 (148 × 210 mm)', 148.0, 210.0);
+
+  const PageSizePreset(this.id, this.label, this.widthMm, this.heightMm);
+
+  final String id;
+  final String label;
+  final double widthMm;
+  final double heightMm;
+
+  static PageSizePreset fromId(String? id) {
+    return PageSizePreset.values.firstWhere(
+      (e) => e.id == id,
+      orElse: () => PageSizePreset.a4,
+    );
+  }
+}
+
+/// Decorative page border styles for print & PDF export.
+enum PageBorderStyle {
+  none('none', 'No Border'),
+  single('single', 'Single Line'),
+  doubleLine('double', 'Double Line'),
+  ornate('ornate', 'Ornate Emerald & Gold');
+
+  const PageBorderStyle(this.id, this.label);
+  final String id;
+  final String label;
+
+  static PageBorderStyle fromId(String? id) {
+    return PageBorderStyle.values.firstWhere(
+      (e) => e.id == id,
+      orElse: () => PageBorderStyle.none,
+    );
+  }
+}
+
 /// Represents an inline formatting span covering [start, end) in plainText.
 class TextStyleRun {
   const TextStyleRun({
@@ -119,7 +160,6 @@ class TextStyleRun {
   static List<TextStyleRun> normalize(List<TextStyleRun> runs, int textLength) {
     if (textLength <= 0 || runs.isEmpty) return const [];
 
-    // Collect sorted split boundaries.
     final boundaries = <int>{0, textLength};
     final valid = <TextStyleRun>[];
     for (final r in runs) {
@@ -214,6 +254,14 @@ class UrduDocument {
     this.isRtl = true,
     this.paperTheme = PaperTheme.white,
     this.isPinned = false,
+    this.pageSize = PageSizePreset.a4,
+    this.isLandscape = false,
+    this.marginTopMm = 18.0,
+    this.marginBottomMm = 16.0,
+    this.marginHorizontalMm = 15.0,
+    this.columnCount = 1,
+    this.borderStyle = PageBorderStyle.none,
+    this.letterSpacing = 0.0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -229,6 +277,14 @@ class UrduDocument {
   final bool isRtl;
   final PaperTheme paperTheme;
   final bool isPinned;
+  final PageSizePreset pageSize;
+  final bool isLandscape;
+  final double marginTopMm;
+  final double marginBottomMm;
+  final double marginHorizontalMm;
+  final int columnCount;
+  final PageBorderStyle borderStyle;
+  final double letterSpacing;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -254,6 +310,14 @@ class UrduDocument {
     bool? isRtl,
     PaperTheme? paperTheme,
     bool? isPinned,
+    PageSizePreset? pageSize,
+    bool? isLandscape,
+    double? marginTopMm,
+    double? marginBottomMm,
+    double? marginHorizontalMm,
+    int? columnCount,
+    PageBorderStyle? borderStyle,
+    double? letterSpacing,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -269,6 +333,14 @@ class UrduDocument {
       isRtl: isRtl ?? this.isRtl,
       paperTheme: paperTheme ?? this.paperTheme,
       isPinned: isPinned ?? this.isPinned,
+      pageSize: pageSize ?? this.pageSize,
+      isLandscape: isLandscape ?? this.isLandscape,
+      marginTopMm: marginTopMm ?? this.marginTopMm,
+      marginBottomMm: marginBottomMm ?? this.marginBottomMm,
+      marginHorizontalMm: marginHorizontalMm ?? this.marginHorizontalMm,
+      columnCount: columnCount ?? this.columnCount,
+      borderStyle: borderStyle ?? this.borderStyle,
+      letterSpacing: letterSpacing ?? this.letterSpacing,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -286,6 +358,14 @@ class UrduDocument {
         'is_rtl': isRtl ? 1 : 0,
         'paper_theme': paperTheme.id,
         'is_pinned': isPinned ? 1 : 0,
+        'page_size': pageSize.id,
+        'is_landscape': isLandscape ? 1 : 0,
+        'margin_top_mm': marginTopMm,
+        'margin_bottom_mm': marginBottomMm,
+        'margin_horizontal_mm': marginHorizontalMm,
+        'column_count': columnCount,
+        'border_style': borderStyle.id,
+        'letter_spacing': letterSpacing,
         'created_at': createdAt.millisecondsSinceEpoch,
         'updated_at': updatedAt.millisecondsSinceEpoch,
       };
@@ -303,13 +383,21 @@ class UrduDocument {
       isRtl: (map['is_rtl'] as num?) != 0,
       paperTheme: PaperTheme.fromId(map['paper_theme'] as String?),
       isPinned: (map['is_pinned'] as num?) == 1,
+      pageSize: PageSizePreset.fromId(map['page_size'] as String?),
+      isLandscape: (map['is_landscape'] as num?) == 1,
+      marginTopMm: (map['margin_top_mm'] as num?)?.toDouble() ?? 18.0,
+      marginBottomMm: (map['margin_bottom_mm'] as num?)?.toDouble() ?? 16.0,
+      marginHorizontalMm: (map['margin_horizontal_mm'] as num?)?.toDouble() ?? 15.0,
+      columnCount: ((map['column_count'] as num?)?.toInt() ?? 1).clamp(1, 2),
+      borderStyle: PageBorderStyle.fromId(map['border_style'] as String?),
+      letterSpacing: (map['letter_spacing'] as num?)?.toDouble() ?? 0.0,
       createdAt: DateTime.fromMillisecondsSinceEpoch((map['created_at'] as num?)?.toInt() ?? 0),
       updatedAt: DateTime.fromMillisecondsSinceEpoch((map['updated_at'] as num?)?.toInt() ?? 0),
     );
   }
 
   Map<String, dynamic> toPortableJson() => {
-        'format': 'urdupage/v1',
+        'format': 'urdupage/v2',
         'title': title,
         'plainText': plainText,
         'runs': runs.map((r) => r.toJson()).toList(),
@@ -319,6 +407,14 @@ class UrduDocument {
         'textAlign': textAlign.id,
         'isRtl': isRtl,
         'paperTheme': paperTheme.id,
+        'pageSize': pageSize.id,
+        'isLandscape': isLandscape,
+        'marginTopMm': marginTopMm,
+        'marginBottomMm': marginBottomMm,
+        'marginHorizontalMm': marginHorizontalMm,
+        'columnCount': columnCount,
+        'borderStyle': borderStyle.id,
+        'letterSpacing': letterSpacing,
       };
 
   static UrduDocument fromPortableJson({
@@ -340,6 +436,14 @@ class UrduDocument {
       textAlign: DocumentTextAlign.fromId(json['textAlign'] as String?),
       isRtl: json['isRtl'] != false,
       paperTheme: PaperTheme.fromId(json['paperTheme'] as String?),
+      pageSize: PageSizePreset.fromId(json['pageSize'] as String?),
+      isLandscape: json['isLandscape'] == true,
+      marginTopMm: (json['marginTopMm'] as num?)?.toDouble() ?? 18.0,
+      marginBottomMm: (json['marginBottomMm'] as num?)?.toDouble() ?? 16.0,
+      marginHorizontalMm: (json['marginHorizontalMm'] as num?)?.toDouble() ?? 15.0,
+      columnCount: ((json['columnCount'] as num?)?.toInt() ?? 1).clamp(1, 2),
+      borderStyle: PageBorderStyle.fromId(json['borderStyle'] as String?),
+      letterSpacing: (json['letterSpacing'] as num?)?.toDouble() ?? 0.0,
       createdAt: now,
       updatedAt: now,
     );
@@ -399,13 +503,11 @@ class UrduDocument {
     return buf.toString();
   }
 
-  /// Parses imported HTML into plain text and basic formatting spans.
   static UrduDocument fromHtml({
     required String id,
     required String title,
     required String html,
   }) {
-    // Strip head/style/script tags before extracting body text.
     var cleaned = html
         .replaceAll(RegExp(r'<head[\s\S]*?</head>', caseSensitive: false), '')
         .replaceAll(RegExp(r'<style[\s\S]*?</style>', caseSensitive: false), '')
@@ -492,9 +594,14 @@ class UrduDocument {
   }
 }
 
-/// Built-in starter templates for creating new documents quickly.
+/// Built-in starter templates including Pakistani Stamp Paper / Legal & Publishing formats.
 class DocumentTemplates {
   DocumentTemplates._();
+
+  static const String stampPaperSignatureBlock =
+      'فریق اول\t\tگواہ نمبر ۱\t\tگواہ نمبر ۲\t\tفریق دوئم\n'
+      'دستخط: ________\t\tنام: ________\t\tنام: ________\t\tدستخط: ________\n'
+      'شناختی کارڈ: ________\t\tشناختی کارڈ: ________\t\tشناختی کارڈ: ________\t\tشناختی کارڈ: ________';
 
   static List<UrduDocumentTemplate> all = [
     const UrduDocumentTemplate(
@@ -509,6 +616,43 @@ class DocumentTemplates {
       initialText: '',
     ),
     const UrduDocumentTemplate(
+      id: 'sale_agreement',
+      title: 'Sale Agreement (Stamp Paper)',
+      urduTitle: 'اقرار نامہ بیع — اسٹامپ پیپر',
+      subtitle: 'Legal size (8.5×14") with 4″ Stamp Paper top margin',
+      defaultFont: AppFonts.notoNastaliq,
+      defaultFontSize: 18,
+      textAlign: DocumentTextAlign.justify,
+      isRtl: true,
+      pageSize: PageSizePreset.legal,
+      marginTopMm: 102.0,
+      initialText:
+          '(اقرار نامہ بیع)\n\n'
+          'فریق اول (فروخت کنندہ): ________________ ولد ________________ شناختی کارڈ نمبر: _____-_______-_ ساکن ________________۔\n'
+          'فریق دوئم (خریدار): ________________ ولد ________________ شناختی کارڈ نمبر: _____-_______-_ ساکن ________________۔\n\n'
+          'منکہ فریق اول بقائمی ہوش و حواسِ خمسہ، بلا جبر و اکراہ، برضا و رغبتِ خود اقرار کرتا ہوں کہ جائیداد / پلاٹ رقبہ ________ واقع ________________ بعوض کل مبلغ ________ روپے (نصف ________ روپے) فریق دوئم کے ہاتھ فروخت کر دی ہے۔\n\n'
+          'لہٰذا یہ اقرار نامہ بیع پڑھ سن کر اور درست تسلیم کر کے روبرو گواہان تحریر کر دیا ہے تاکہ سند رہے۔\n\n'
+          '$stampPaperSignatureBlock',
+    ),
+    const UrduDocumentTemplate(
+      id: 'rent_agreement',
+      title: 'Rent Agreement (Stamp Paper)',
+      urduTitle: 'کرایہ نامہ — اسٹامپ پیپر',
+      subtitle: 'Legal size rental contract with 4″ top margin',
+      defaultFont: AppFonts.notoNastaliq,
+      defaultFontSize: 18,
+      textAlign: DocumentTextAlign.justify,
+      isRtl: true,
+      pageSize: PageSizePreset.legal,
+      marginTopMm: 102.0,
+      initialText:
+          '(کرایہ نامہ)\n\n'
+          'فریق اول (مالک مکان): ________________ ولد ________________ شناختی کارڈ نمبر: _____-_______-_۔\n'
+          'فریق دوئم (کرایہ دار): ________________ ولد ________________ شناختی کارڈ نمبر: _____-_______-_۔\n\n'
+          'یہ کہ فریق اول نے مکان / دکان واقع ________________ ماہانہ کرایہ مبلغ ________ روپے کے عوض مدت ________ ماہ کے لیے فریق دوئم کو کرایہ پر دے دیا ہے۔ بجلی و گیس بل کرایہ دار ادا کرے گا۔\n\n'
+          '$stampPaperSignatureBlock',
+    ),
+    const UrduDocumentTemplate(
       id: 'application',
       title: 'Formal Urdu Application',
       urduTitle: 'رسمی درخواست',
@@ -518,11 +662,12 @@ class DocumentTemplates {
       textAlign: DocumentTextAlign.right,
       isRtl: true,
       initialText:
-          'بخدمت جناب پرنسپل صاحب،\n'
-          'السلام علیکم!\n'
-          'مؤدبانہ گزارش ہے کہ مجھے ضروری گھریلو کام کی وجہ سے دو یوم کی رخصت درکار ہے۔ براہِ کرم مورخہ ۔۔۔۔۔۔ تا ۔۔۔۔۔۔ رخصت عنایت فرمائیں۔ عین نوازش ہوگی۔\n\n'
-          'العارض،\n'
-          'آپ کا تابع فرمان',
+          'بخدمت جناب افسرِ مجاز،\n'
+          'جناب عالی!\n'
+          'مؤدبانہ گزارش ہے کہ سائل کو ضروری کام درپیش ہے، براہِ کرم درخواست ہذا پر ہمدردانہ غور فرما کر منظوری عنایت فرمائیں۔ عین نوازش ہوگی۔\n\n'
+          '\t\t\t\tالعارض\n'
+          '\t\t\t\tنام: ________________\n'
+          '\t\t\t\tشناختی کارڈ: _____-_______-_',
     ),
     const UrduDocumentTemplate(
       id: 'poetry',
@@ -533,6 +678,7 @@ class DocumentTemplates {
       defaultFontSize: 24,
       textAlign: DocumentTextAlign.center,
       isRtl: true,
+      borderStyle: PageBorderStyle.ornate,
       initialText:
           'ستاروں سے آگے جہاں اور بھی ہیں\n'
           'ابھی عشق کے امتحاں اور بھی ہیں\n\n'
@@ -552,6 +698,17 @@ class DocumentTemplates {
           'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n\n'
           'قرآنِ مجید کی منتخب آیات اور ان کا اردو ترجمہ:',
     ),
+    const UrduDocumentTemplate(
+      id: 'pashto_sindhi',
+      title: 'Pashto / Sindhi Document',
+      urduTitle: 'پشتو / سنڌي صفحہ',
+      subtitle: 'Scheherazade Naskh supporting Pashto & Sindhi letters',
+      defaultFont: AppFonts.scheherazade,
+      defaultFontSize: 22,
+      textAlign: DocumentTextAlign.right,
+      isRtl: true,
+      initialText: 'ستاسو هرکلی کوو / توهان جو ڀليڪار — نئون دستاويز لکو۔',
+    ),
   ];
 }
 
@@ -566,6 +723,9 @@ class UrduDocumentTemplate {
     required this.textAlign,
     required this.isRtl,
     required this.initialText,
+    this.pageSize = PageSizePreset.a4,
+    this.marginTopMm = 18.0,
+    this.borderStyle = PageBorderStyle.none,
   });
 
   final String id;
@@ -577,6 +737,9 @@ class UrduDocumentTemplate {
   final DocumentTextAlign textAlign;
   final bool isRtl;
   final String initialText;
+  final PageSizePreset pageSize;
+  final double marginTopMm;
+  final PageBorderStyle borderStyle;
 
   UrduDocument instantiate(String id) {
     final now = DateTime.now();
@@ -590,6 +753,9 @@ class UrduDocumentTemplate {
       lineHeight: AppFonts.recommendedHeight(defaultFont),
       textAlign: textAlign,
       isRtl: isRtl,
+      pageSize: pageSize,
+      marginTopMm: marginTopMm,
+      borderStyle: borderStyle,
       createdAt: now,
       updatedAt: now,
     );

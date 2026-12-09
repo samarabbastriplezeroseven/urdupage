@@ -29,7 +29,7 @@ class DocumentRepository {
     final dbPath = p.join(dbDir, 'urdupage.db');
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE $_table (
@@ -44,12 +44,39 @@ class DocumentRepository {
             is_rtl INTEGER NOT NULL,
             paper_theme TEXT NOT NULL,
             is_pinned INTEGER NOT NULL,
+            page_size TEXT NOT NULL DEFAULT 'a4',
+            is_landscape INTEGER NOT NULL DEFAULT 0,
+            margin_top_mm REAL NOT NULL DEFAULT 18.0,
+            margin_bottom_mm REAL NOT NULL DEFAULT 16.0,
+            margin_horizontal_mm REAL NOT NULL DEFAULT 15.0,
+            column_count INTEGER NOT NULL DEFAULT 1,
+            border_style TEXT NOT NULL DEFAULT 'none',
+            letter_spacing REAL NOT NULL DEFAULT 0.0,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
           )
         ''');
         await db.execute('CREATE INDEX idx_docs_updated ON $_table (updated_at DESC)');
         await db.execute('CREATE INDEX idx_docs_pinned ON $_table (is_pinned, updated_at DESC)');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          const cols = [
+            "ALTER TABLE $_table ADD COLUMN page_size TEXT NOT NULL DEFAULT 'a4'",
+            'ALTER TABLE $_table ADD COLUMN is_landscape INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE $_table ADD COLUMN margin_top_mm REAL NOT NULL DEFAULT 18.0',
+            'ALTER TABLE $_table ADD COLUMN margin_bottom_mm REAL NOT NULL DEFAULT 16.0',
+            'ALTER TABLE $_table ADD COLUMN margin_horizontal_mm REAL NOT NULL DEFAULT 15.0',
+            'ALTER TABLE $_table ADD COLUMN column_count INTEGER NOT NULL DEFAULT 1',
+            "ALTER TABLE $_table ADD COLUMN border_style TEXT NOT NULL DEFAULT 'none'",
+            'ALTER TABLE $_table ADD COLUMN letter_spacing REAL NOT NULL DEFAULT 0.0',
+          ];
+          for (final sql in cols) {
+            try {
+              await db.execute(sql);
+            } catch (_) {}
+          }
+        }
       },
     );
     await _seedIfEmpty(_db!);

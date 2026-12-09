@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -6,6 +7,7 @@ import '../data/document_repository.dart';
 import '../data/settings_repository.dart';
 import '../models/rich_document.dart';
 import '../services/export_service.dart';
+import '../services/incoming_file_service.dart';
 import '../theme/app_theme.dart';
 import 'editor_screen.dart';
 import 'pdf_preview_screen.dart';
@@ -26,15 +28,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _loading = true;
   bool _pinnedOnly = false;
   DocumentSortBy _sortBy = DocumentSortBy.updatedDesc;
+  StreamSubscription<IncomingFilePayload>? _incomingSub;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    _initIncomingFiles();
+  }
+
+  Future<void> _initIncomingFiles() async {
+    _incomingSub = IncomingFileService.stream.listen(_handleIncomingPayload);
+    final initial = await IncomingFileService.consumeInitialFile();
+    if (initial != null && mounted) {
+      await _handleIncomingPayload(initial);
+    }
+  }
+
+  Future<void> _handleIncomingPayload(IncomingFilePayload payload) async {
+    try {
+      final doc = ExportService.importFromBytes(payload.name, payload.bytes);
+      await ref.read(documentRepositoryProvider).saveDocument(doc);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Opened "${payload.name}"')),
+      );
+      await _openEditor(doc);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open "${payload.name}": $e')),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _incomingSub?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -79,50 +109,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final picked = await showModalBottomSheet<UrduDocumentTemplate>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.note_add_outlined, color: AppPalette.emerald),
-                    SizedBox(width: 8),
-                    Text(
-                      'New Document • نیا صفحہ بنائیں',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.note_add_outlined, color: AppPalette.emerald),
+                      SizedBox(width: 8),
+                      Text(
+                        'New Document • نیا صفحہ بنائیں',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              ...DocumentTemplates.all.map((t) => ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: AppPalette.emeraldSoft,
-                      foregroundColor: AppPalette.emerald,
-                      child: Icon(Icons.edit_note),
-                    ),
-                    title: Row(
-                      children: [
-                        Expanded(child: Text(t.title)),
-                        Text(
-                          t.urduTitle,
-                          textDirection: TextDirection.rtl,
-                          style: const TextStyle(
-                            fontFamily: AppFonts.notoNastaliq,
-                            fontSize: 16,
-                            color: AppPalette.emerald,
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Text(t.subtitle),
-                    onTap: () => Navigator.of(ctx).pop(t),
-                  )),
-              const SizedBox(height: 10),
-            ],
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: DocumentTemplates.all
+                        .map((t) => ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: AppPalette.emeraldSoft,
+                                foregroundColor: AppPalette.emerald,
+                                child: Icon(t.marginTopMm >= 60
+                                    ? Icons.gavel
+                                    : Icons.edit_note),
+                              ),
+                              title: Row(
+                                children: [
+                                  Expanded(child: Text(t.title)),
+                                  Text(
+                                    t.urduTitle,
+                                    textDirection: TextDirection.rtl,
+                                    style: const TextStyle(
+                                      fontFamily: AppFonts.notoNastaliq,
+                                      fontSize: 15,
+                                      color: AppPalette.emerald,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              subtitle: Text(t.subtitle),
+                              onTap: () => Navigator.of(ctx).pop(t),
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -186,14 +230,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             Text('UrduPage • اُردو پیج', style: TextStyle(fontWeight: FontWeight.bold)),
             Text(
-              'Offline Nastaliq & Naskh Studio',
+              'InPage (.inp / .B01) & Nastaliq Studio',
               style: TextStyle(fontSize: 11.5, color: Colors.white70),
             ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Import TXT / HTML / JSON',
+            tooltip: 'Import .inp / .B01 / TXT / HTML / JSON',
             icon: const Icon(Icons.file_open_outlined),
             onPressed: _importFile,
           ),
@@ -274,7 +318,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   size: 64, color: Colors.grey.withValues(alpha: 0.5)),
                               const SizedBox(height: 12),
                               const Text(
-                                'No documents yet. Tap + New Page to start writing in Urdu or Arabic.',
+                                'No documents yet. Tap + New Page to start, or import any .inp / .B01 / TXT file.',
                                 textAlign: TextAlign.center,
                               ),
                             ],
@@ -331,6 +375,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 case 'dup':
                                                   await repo.duplicateDocument(doc.id);
                                                   await _refresh();
+                                                case 'inp':
+                                                  await ExportService.shareAsInp(doc);
+                                                case 'inp_b01':
+                                                  await ExportService.shareAsInpAndB01(doc);
                                                 case 'pdf':
                                                   if (!context.mounted) return;
                                                   await Navigator.of(context).push(
@@ -355,6 +403,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               const PopupMenuItem(
                                                 value: 'dup',
                                                 child: Text('Duplicate'),
+                                              ),
+                                              const PopupMenuDivider(),
+                                              const PopupMenuItem(
+                                                value: 'inp',
+                                                child: Text('Export .inp (InPage PC)'),
+                                              ),
+                                              const PopupMenuItem(
+                                                value: 'inp_b01',
+                                                child: Text('Export .inp + .B01 Backup'),
                                               ),
                                               const PopupMenuItem(
                                                 value: 'pdf',
@@ -407,8 +464,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               borderRadius: BorderRadius.circular(8),
                                             ),
                                             child: Text(
-                                              AppFonts.byFamily(doc.defaultFontFamily)
-                                                  .displayName,
+                                              '${AppFonts.byFamily(doc.defaultFontFamily).displayName} • ${doc.pageSize.id.toUpperCase()}',
                                               style: const TextStyle(
                                                 fontSize: 11,
                                                 color: AppPalette.emeraldDark,

@@ -48,9 +48,9 @@ jobs:
       - name: Collect release artifacts
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/UrduPage-v1.0.0-universal.apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/UrduPage-v1.0.0-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/UrduPage-v1.0.0-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/UrduPage-v2.0.0-universal.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/UrduPage-v2.0.0-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/UrduPage-v2.0.0-armeabi-v7a.apk
           ls -lh dist/
 
       - name: Set up Node 24 & REA (morluto/rea)
@@ -61,8 +61,8 @@ jobs:
       - name: Verify built APK with morluto/rea
         run: |
           npm install -g rea-agents@7.0.0
-          rea identify-flutter-build dist/UrduPage-v1.0.0-universal.apk --json > dist/rea-apk-verification.json
-          rea inspect-artifact dist/UrduPage-v1.0.0-universal.apk --json > dist/rea-artifact-verification.json
+          rea identify-flutter-build dist/UrduPage-v2.0.0-universal.apk --json > dist/rea-apk-verification.json
+          rea inspect-artifact dist/UrduPage-v2.0.0-universal.apk --json > dist/rea-artifact-verification.json
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -70,10 +70,10 @@ jobs:
           name: urdupage-release-apks
           path: dist/*
 
-      - name: Publish GitHub Release v1.0.0
+      - name: Publish GitHub Release v2.0.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: UrduPage v1.0.0
+          tag_name: v2.0.0
+          name: UrduPage v2.0.0
           generate_release_notes: true
           files: dist/*
